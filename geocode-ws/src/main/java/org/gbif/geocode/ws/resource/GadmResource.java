@@ -11,6 +11,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 import java.util.Collection;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.CrossOrigin;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -92,7 +94,11 @@ public class GadmResource implements GadmService {
   @GetMapping("{gid}")
   @Override
   public GadmRegion get(@PathVariable("gid") String gid) {
-    return service.get(gid);
+    GadmRegion region = service.get(gid);
+    if (region == null) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "GADM region " + gid + " not found");
+    }
+    return region;
   }
 
   @Tag(name = "GADM regions")

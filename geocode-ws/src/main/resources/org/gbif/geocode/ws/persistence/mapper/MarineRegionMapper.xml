@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.gbif.geocode.ws.persistence.mapper.MarineRegionMapper">
+
+  <resultMap id="MARINE_REGION_MAP" type="MarineRegion">
+    <id column="mrgid" property="mrgid"/>
+    <result column="id" property="id"/>
+    <result column="layer" property="layer"/>
+    <result column="name" property="name"/>
+    <result column="type" property="type"/>
+    <result column="iso_ter" property="isoTerritoryCodes" typeHandler="StringArrayTypeHandler"/>
+    <result column="iso_sov" property="isoSovereignCodes" typeHandler="StringArrayTypeHandler"/>
+  </resultMap>
+
+  <!-- Non-null, de-duplicated values of an array, in their original order. -->
+  <sql id="distinct_codes">
+    ARRAY(SELECT c FROM unnest(ARRAY[${a}, ${b}, ${c}]::text[]) WITH ORDINALITY AS t(c, o) WHERE c IS NOT NULL GROUP BY c ORDER BY min(o))
+  </sql>
+
+  <!-- All three MR layers presented as one relation.  The tables are small (a few hundred rows), so no index is needed. -->
+  <sql id="marine_regions">
+    (
+      SELECT mrgid::bigint AS mrgid, 'MR_EEZ' AS layer, geoname AS name, pol_type AS type,
+        <include refid="distinct_codes"><property name="a" value="iso_ter1"/><property name="b" value="iso_ter2"/><property name="c" value="iso_ter3"/></include> AS iso_ter,
+        <include refid="distinct_codes"><property name="a" value="iso_sov1"/><property name="b" value="iso_sov2"/><property name="c" value="iso_sov3"/></include> AS iso_sov
+      FROM mr_eez
+      UNION ALL
+      SELECT mrgid::bigint, 'MR_IHO', name, NULL, NULL::text[], NULL::text[]
+      FROM mr_iho
+      UNION ALL
+      SELECT mrgid::bigint, 'MR_LME', lme_name, NULL, NULL::text[], NULL::text[]
+      FROM mr_lme
+    ) AS mr
+  </sql>
+
+  <sql id="search_where">
+    <where>
+      <if test="query != null">
+        unaccent(mr.name) ILIKE '%' || unaccent(#{query}) || '%'
+      </if>
+      <if test="layers != null and !layers.isEmpty()">
+        AND mr.layer IN <foreach item="l" collection="layers" open="(" separator="," close=")">#{l}</foreach>
+      </if>
+      <if test="isoCode != null">
+        <!-- Accept either a 3-letter code, or a 2-letter code translated through iso_map. -->
+        AND mr.iso_ter &amp;&amp; (ARRAY[UPPER(#{isoCode})::text] || ARRAY(SELECT iso3::text FROM iso_map WHERE iso2 = UPPER(#{isoCode})))
+      </if>
+    </where>
+  </sql>
+
+  <sql id="fields">
+    mr.mrgid, 'http://marineregions.org/mrgid/' || mr.mrgid AS id, mr.layer, mr.name, mr.type, mr.iso_ter, mr.iso_sov
+  </sql>
+
+  <select id="get" resultMap="MARINE_REGION_MAP">
+    SELECT <include refid="fields"/>
+    FROM <include refid="marine_regions"/>
+    WHERE mr.mrgid = #{mrgid}
+    LIMIT 1
+  </select>
+
+  <select id="search" resultMap="MARINE_REGION_MAP">
+    SELECT <include refid="fields"/>
+    FROM <include refid="marine_regions"/>
+    <include refid="search_where"/>
+    ORDER BY
+    <if test="query != null">
+      unaccent(mr.name) ILIKE unaccent(#{query}) DESC,
+      unaccent(mr.name) ILIKE unaccent(#{query}) || '%' DESC,
+    </if>
+      mr.layer, mr.name, mr.mrgid
+    <if test="page != null">
+      LIMIT #{page.limit} OFFSET #{page.offset}
+    </if>
+  </select>
+
+  <select id="searchCount" resultType="long">
+    SELECT COUNT(*)
+    FROM <include refid="marine_regions"/>
+    <include refid="search_where"/>
+  </select>
+
+</mapper>

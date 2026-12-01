@@ -785,6 +785,8 @@ function import_kba() {
     echo "Making valid"
     echo "UPDATE kba SET geom = ST_MakeValid(geom) WHERE NOT ST_IsValid(geom);" | exec_psql
 
+    echo "UPDATE kba SET legacykba = 'confirmed' WHERE legacykba = 'conffirmed';" | exec_psql
+
     # Centroids
     echo "SELECT AddGeometryColumn('kba', 'centroid_geom', 4326, 'POINT', 2);" | exec_psql
     echo "UPDATE kba SET centroid_geom = ST_Centroid(geom);" | exec_psql
@@ -792,6 +794,9 @@ function import_kba() {
     echo "Subdividing kba layer"
     cd $START_DIR
     exec_psql_file $SCRIPT_DIR/subdivide_layer_kba.sql
+
+    echo "Creating kba search indices"
+    exec_psql_file $SCRIPT_DIR/kba_indices.sql
 
     echo "KBA import complete"
 }
