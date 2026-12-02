@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8"/>
+        <meta name="viewport" content="width=device-width, initial-scale=1"/>
+        <title>Geocoder region search</title>
+        <style>
+            html { font-family: sans-serif; }
+            body { margin: 1em; }
+            input { font-size: 1.2em; width: 20em; max-width: 100%; }
+            .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(18em, 1fr)); gap: 1em; margin-top: 1em; }
+            h2 { font-size: 1.1em; margin: 0 0 0.3em; }
+            h2 a { font-size: 0.8em; font-weight: normal; }
+            ol { margin: 0; padding-left: 1.5em; }
+            li { margin-bottom: 0.3em; }
+            small { color: #666; }
+        </style>
+    </head>
+    <body>
+        <input type="search" id="q" placeholder="Region name…" autofocus autocomplete="off">
+        <div class="columns">
+            <section><h2>GADM <a id="gadm-link"></a></h2><ol id="gadm"></ol></section>
+            <section><h2>Marine Regions <a id="mr-link"></a></h2><ol id="mr"></ol></section>
+            <section><h2>KBA <a id="kba-link"></a></h2><ol id="kba"></ol></section>
+        </div>
+        <script>
+            // Same convention as map.html; override with ?api=http://localhost:8080/geocode when running locally.
+            const urlBase = new URLSearchParams(location.search).get('api') || '..';
+
+            const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+            const feature = (layer, id) => ' <a href="' + urlBase + '/feature/' + layer + '.json?id=' + encodeURIComponent(id) + '">GeoJSON</a>';
+
+            const services = [
+                {
+                    el: 'gadm', path: '/gadm/search',
+                    render: r => esc(r.name) + ' <small>' + esc(r.id) + ' · level ' + r.gadmLevel +
+                        (r.higherRegions && r.higherRegions.length ? ' · ' + r.higherRegions.map(h => esc(h.name)).join(', ') : '') +
+                        feature('gadm' + r.gadmLevel, r.id) + '</small>'
+                },
+                {
+                    el: 'mr', path: '/marineRegions/search',
+                    render: r => esc(r.name) + ' <small>' + r.mrgid + ' · ' + r.layer +
+                        (r.isoTerritoryCodes && r.isoTerritoryCodes.length ? ' · ' + esc(r.isoTerritoryCodes.join(', ')) : '') +
+                        feature(r.layer.toLowerCase(), r.mrgid) + '</small>'
+                },
+                {
+                    el: 'kba', path: '/kba/search',
+                    render: r => esc(r.name) + ' <small>' + r.id + ' · ' + esc((r.isoCountryCodes || []).join(', ')) +
+                        ' · ' + esc(r.kbaClass) + feature('kba', r.id) + '</small>'
+                }
+            ];
+
+            let timer, generation = 0;
+            document.getElementById('q').addEventListener('input', e => {
+                clearTimeout(timer);
+                timer = setTimeout(() => search(e.target.value.trim()), 250);
+            });
+
+            function search(q) {
+                const gen = ++generation;
+                for (const s of services) {
+                    const list = document.getElementById(s.el);
+                    const link = document.getElementById(s.el + '-link');
+                    if (!q) { list.innerHTML = ''; link.textContent = ''; continue; }
+                    const url = urlBase + s.path + '?limit=10&q=' + encodeURIComponent(q);
+                    list.innerHTML = '<li>…</li>';
+                    fetch(url)
+                        .then(r => r.ok ? r.json() : Promise.reject(r.status + ' ' + r.statusText))
+                        .then(page => {
+                            if (gen !== generation) return; // a newer search has started
+                            link.textContent = page.count + ' found';
+                            link.href = url;
+                            list.innerHTML = page.results.map(r => '<li>' + s.render(r) + '</li>').join('') || '<li><small>No matches</small></li>';
+                        })
+                        .catch(err => { if (gen === generation) list.innerHTML = '<li>Error: ' + esc(err) + '</li>'; });
+                }
+            }
+        </script>
+    </body>
+</html>
