@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.apache.commons.lang3.tuple.Pair;
@@ -23,7 +24,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import org.locationtech.jts.geom.Coordinate;
-import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.prep.PreparedGeometry;
@@ -37,7 +38,7 @@ import org.locationtech.jts.index.strtree.STRtree;
  */
 public abstract class AbstractJTSLayer extends AbstractBitmapCachedLayer {
   private Logger LOG = LoggerFactory.getLogger(getClass());
-  private long queries = 0;
+  private final AtomicLong datasourceQueries = new AtomicLong();
 
   // Results will only be returned if they are within this distance of the query point.
   private final double minimumDistanceCutoffMeters;
@@ -108,11 +109,13 @@ public abstract class AbstractJTSLayer extends AbstractBitmapCachedLayer {
 
     // Query the index of points for intersections of a circle with radius distanceCutoffDegrees
     Coordinate query = new Coordinate(longitude, latitude);
-    Point queryPoint = geomFact.createPoint(query);
     // Add a small factor to account for spheroidal/ellipsoidal calculation differences, or more likely
     // me not really understanding the maths.
-    Geometry queryCircle = queryPoint.buffer(1.5 * distanceCutoffDegrees);
-    List<PreparedGeometry> candidates = index.query(queryCircle.getEnvelopeInternal());
+    // The envelope of a buffered point is exactly ±r, so build it directly rather than buffering
+    // (which constructs a 32-vertex polygon on every query).
+    double r = 1.5 * distanceCutoffDegrees;
+    Envelope queryEnvelope = new Envelope(longitude - r, longitude + r, latitude - r, latitude + r);
+    List<PreparedGeometry> candidates = index.query(queryEnvelope);
     // LOG.debug("Found {} candidates with cutoff {}° ({}).", candidates.size(), distanceCutoffDegrees, queryCircle.getEnvelopeInternal());
 
     List<Location> locations = new ArrayList<>();
@@ -136,8 +139,9 @@ public abstract class AbstractJTSLayer extends AbstractBitmapCachedLayer {
       }
     }
 
-    if ((++queries % 10_000) == 0) {
-      LOG.info("{} did {} JTS queries.", name(), queries);
+    long q = datasourceQueries.incrementAndGet();
+    if (q % 10_000 == 0) {
+      LOG.info("{} did {} JTS queries.", name(), q);
     }
 
     return locations;

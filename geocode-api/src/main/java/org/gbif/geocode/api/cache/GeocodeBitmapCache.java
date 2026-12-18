@@ -69,23 +69,25 @@ public class GeocodeBitmapCache extends AbstractBitmapCachedLayer implements Geo
    */
   @Override
   public List<Location> get(Double lat, Double lng, Double uncertaintyDegrees, Double uncertaintyMeters) {
-    List<Location> locations = null;
-
     // Convert uncertainty in metres to degrees, approximating the Earth as a sphere.
     if (uncertaintyMeters != null) {
       uncertaintyDegrees = uncertaintyMeters / (111_319.491 * Math.cos(Math.toRadians(lat)));
       LOG.debug("{}m uncertainty converted to {}°", uncertaintyMeters, uncertaintyDegrees);
     }
 
-    // Check the image map for a sure location.
-    if (uncertaintyDegrees == null || uncertaintyDegrees <= 0.05d) {
-      locations = checkBitmap(lat, lng);
+    // Too uncertain for the bitmap: go straight to the layers.
+    if (uncertaintyDegrees != null && uncertaintyDegrees > BITMAP_UNCERTAINTY_DEGREES) {
+      return geocodeService.get(lat, lng, uncertaintyDegrees, uncertaintyMeters);
     }
+
+    // Check the image map for a sure location.
+    int pixel = pixel(lat, lng);
+    List<Location> locations = checkPixel(pixel, lat, lng);
 
     // If that doesn't help, use the database.
     if (locations == null) {
       locations = geocodeService.get(lat, lng, uncertaintyDegrees, uncertaintyMeters);
-      putBitmap(lat, lng, locations);
+      putPixel(pixel, lat, lng, locations);
     }
 
     return locations;

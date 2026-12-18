@@ -19,11 +19,14 @@ public class MrLayer implements Layer {
   public final List<Location> query(double latitude, double longitude, double uncertaintyDegrees) {
     List<Location> found = new ArrayList<>();
 
+    // Copy rather than calling setType on the results: they may be shared, cached instances
+    // belonging to the MR_EEZ/MR_IHO/MR_LME layers, used concurrently by other requests.
     for (Layer layer : layers) {
-      found.addAll(layer.query(latitude, longitude, uncertaintyDegrees));
+      for (Location l : layer.query(latitude, longitude, uncertaintyDegrees)) {
+        found.add(new Location(l.getId(), "MR", l.getSource(), l.getTitle(), l.getIsoCountryCode2Digit(),
+          l.getDistance(), l.getDistanceMeters()));
+      }
     }
-
-    found.stream().iterator().forEachRemaining(location -> location.setType("MR"));
 
     return found;
   }

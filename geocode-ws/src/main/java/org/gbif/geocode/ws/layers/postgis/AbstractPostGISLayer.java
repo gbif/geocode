@@ -6,6 +6,7 @@ import org.gbif.geocode.ws.persistence.mapper.LocationMapper;
 
 import java.io.InputStream;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,7 +18,7 @@ import org.slf4j.LoggerFactory;
  */
 public abstract class AbstractPostGISLayer extends AbstractBitmapCachedLayer {
   private Logger LOG = LoggerFactory.getLogger(getClass());
-  private long queries = 0;
+  private final AtomicLong datasourceQueries = new AtomicLong();
 
   private final LocationMapper locationMapper;
 
@@ -39,8 +40,9 @@ public abstract class AbstractPostGISLayer extends AbstractBitmapCachedLayer {
     String sqlName = name().replace("PG_", "");
     List<Location> locations = locationMapper.queryLayer(longitude, latitude, uncertainty, sqlName);
 
-    if ((++queries % 10_000) == 0) {
-      LOG.info("{} did {} PostGIS queries.", name(), queries);
+    long q = datasourceQueries.incrementAndGet();
+    if (q % 10_000 == 0) {
+      LOG.info("{} did {} PostGIS queries.", name(), q);
     }
 
     return locations;

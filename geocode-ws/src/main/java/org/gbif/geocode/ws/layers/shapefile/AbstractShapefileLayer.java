@@ -7,6 +7,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.Objects;
 
 import org.apache.commons.lang3.tuple.ImmutablePair;
@@ -24,7 +25,7 @@ import au.org.ala.layers.intersect.SimpleShapeFile;
 public abstract class AbstractShapefileLayer extends AbstractBitmapCachedLayer {
   Logger LOG = LoggerFactory.getLogger(getClass());
   final SimpleShapeFile simpleShapeFile;
-  long queries = 0;
+  private final AtomicLong datasourceQueries = new AtomicLong();
 
   String[] idColumnLookup;
   String[] titleColumnLookup;
@@ -105,8 +106,9 @@ public abstract class AbstractShapefileLayer extends AbstractBitmapCachedLayer {
     List<ImmutablePair<Integer, Double>> intersections = simpleShapeFile.intersectInt(longitude, latitude, uncertainty);
     List<Location> locations = convertResultToLocation(intersections, latitude);
 
-    if ((++queries % 10_000) == 0) {
-      LOG.info("{} did {} shapefile queries.", name(), queries);
+    long q = datasourceQueries.incrementAndGet();
+    if (q % 10_000 == 0) {
+      LOG.info("{} did {} shapefile queries.", name(), q);
     }
 
     return locations;
