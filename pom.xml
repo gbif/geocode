@@ -51,6 +51,14 @@
       <id>ala-release</id>
       <url>https://repository.gbif.org/repository/ala-release/</url>
     </repository>
+    <repository>
+      <id>osgeo</id>
+      <url>https://repo.osgeo.org/repository/geotools-releases/</url>
+    </repository>
+    <repository>
+      <id>geosolutions</id>
+      <url>https://maven.geo-solutions.it/</url>
+    </repository>
   </repositories>
 
   <distributionManagement>
