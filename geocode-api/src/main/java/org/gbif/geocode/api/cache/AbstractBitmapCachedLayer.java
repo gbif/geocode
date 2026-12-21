@@ -97,6 +97,11 @@ public abstract class AbstractBitmapCachedLayer implements Layer {
    * @return Locations or null if the bitmap can't answer.
    */
   List<Location> checkBitmap(double lat, double lng) {
+    // NaN would round to pixel 0 and return that pixel's region.
+    if (!Double.isFinite(lat) || !Double.isFinite(lng)) {
+      return null;
+    }
+
     // Convert the latitude and longitude to x,y coordinates on the image.
     // The axes are swapped, and the image's origin is the top left.
     int x = (int) (Math.round((lng + 180d) / 360d * (imgWidth - 1)));
@@ -145,6 +150,10 @@ public abstract class AbstractBitmapCachedLayer implements Layer {
    * Store a result in the bitmap cache, if it's not a border region.
    */
   void putBitmap(double lat, double lng, List<Location> locations) {
+    if (!Double.isFinite(lat) || !Double.isFinite(lng)) {
+      return;
+    }
+
     // Convert the latitude and longitude to x,y coordinates on the image.
     // The axes are swapped, and the image's origin is the top left.
     int x = (int) (Math.round ((lng+180d)/360d*(imgWidth -1)));

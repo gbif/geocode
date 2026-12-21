@@ -628,6 +628,13 @@ function updateUncertaintyFromDegrees() {
 }
 updateUncertainty = updateUncertaintyFromDegrees;
 
+// Layer data comes from third parties, so escape it before building HTML.
+function escapeHtml(s) {
+    return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function(c) {
+        return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+    });
+}
+
 function geocode(coordinate) {
   updateUncertainty();
   var uncertainty = parseFloat(uncertaintyDegrees_input.value);
@@ -641,10 +648,10 @@ function geocode(coordinate) {
     xhttp.onreadystatechange = function() {
         if (this.readyState == 4 && this.status == 200) {
             var response = JSON.parse(this.response);
-            var text = response.map(function(x) { return '<tr><td>'+Number(x.distance).toFixed(3)+'</td><td>'+x.type+'</td><td><code>'+x.isoCountryCode2Digit+'</code></td><td><code>'+x.id+'</code></td><td>'+x.title+'</td></tr>'; }).join('');
+            var text = response.map(function(x) { return '<tr><td>'+Number(x.distance).toFixed(3)+'</td><td>'+escapeHtml(x.type)+'</td><td><code>'+escapeHtml(x.isoCountryCode2Digit)+'</code></td><td><code>'+escapeHtml(x.id)+'</code></td><td>'+escapeHtml(x.title)+'</td></tr>'; }).join('');
             var template = '{y}N,{x}E';
             content.innerHTML = '<code>' + ol.coordinate.format(coordinate, template, 5) + '</code> ' +
-                    '<a href="' + url + '">⭞</a>' +
+                    '<a href="' + escapeHtml(url) + '">⭞</a>' +
                     '<table><tr><th>Dist</th><th>Type</th><th>ISO</th><th>Identifier</th><th>Title</th></tr>' + text + '</table>';
         }
     };
