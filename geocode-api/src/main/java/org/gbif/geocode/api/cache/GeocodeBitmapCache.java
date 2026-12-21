@@ -77,15 +77,20 @@ public class GeocodeBitmapCache extends AbstractBitmapCachedLayer implements Geo
       LOG.debug("{}m uncertainty converted to {}°", uncertaintyMeters, uncertaintyDegrees);
     }
 
+    // The bitmap only holds results for the minimum uncertainty, so only use or fill it for such queries.
+    boolean cacheable = uncertaintyDegrees == null || uncertaintyDegrees <= 0.05d;
+
     // Check the image map for a sure location.
-    if (uncertaintyDegrees == null || uncertaintyDegrees <= 0.05d) {
+    if (cacheable) {
       locations = checkBitmap(lat, lng);
     }
 
     // If that doesn't help, use the database.
     if (locations == null) {
       locations = geocodeService.get(lat, lng, uncertaintyDegrees, uncertaintyMeters);
-      putBitmap(lat, lng, locations);
+      if (cacheable) {
+        putBitmap(lat, lng, locations);
+      }
     }
 
     return locations;

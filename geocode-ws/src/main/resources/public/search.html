@@ -25,27 +25,29 @@
         </div>
         <script>
             // Same convention as map.html; override with ?api=http://localhost:8080/geocode when running locally.
-            const urlBase = new URLSearchParams(location.search).get('api') || '..';
+            // Only http(s) URLs are accepted, so the parameter can't inject a javascript: link.
+            const apiParam = new URLSearchParams(location.search).get('api');
+            const urlBase = apiParam && /^https?:\/\//i.test(apiParam) ? apiParam.replace(/\/+$/, '') : '..';
 
             const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-            const feature = (layer, id) => ' <a href="' + urlBase + '/feature/' + layer + '.json?id=' + encodeURIComponent(id) + '">GeoJSON</a>';
+            const feature = (layer, id) => ' <a href="' + esc(urlBase + '/feature/' + encodeURIComponent(layer) + '.json?id=' + encodeURIComponent(id)) + '">GeoJSON</a>';
 
             const services = [
                 {
                     el: 'gadm', path: '/gadm/search',
-                    render: r => esc(r.name) + ' <small>' + esc(r.id) + ' · level ' + r.gadmLevel +
+                    render: r => esc(r.name) + ' <small>' + esc(r.id) + ' · level ' + esc(r.gadmLevel) +
                         (r.higherRegions && r.higherRegions.length ? ' · ' + r.higherRegions.map(h => esc(h.name)).join(', ') : '') +
                         feature('gadm' + r.gadmLevel, r.id) + '</small>'
                 },
                 {
                     el: 'mr', path: '/marineRegions/search',
-                    render: r => esc(r.name) + ' <small>' + r.mrgid + ' · ' + r.layer +
+                    render: r => esc(r.name) + ' <small>' + esc(r.mrgid) + ' · ' + esc(r.layer) +
                         (r.isoTerritoryCodes && r.isoTerritoryCodes.length ? ' · ' + esc(r.isoTerritoryCodes.join(', ')) : '') +
-                        feature(r.layer.toLowerCase(), r.mrgid) + '</small>'
+                        feature(String(r.layer).toLowerCase(), r.mrgid) + '</small>'
                 },
                 {
                     el: 'kba', path: '/kba/search',
-                    render: r => esc(r.name) + ' <small>' + r.id + ' · ' + esc((r.isoCountryCodes || []).join(', ')) +
+                    render: r => esc(r.name) + ' <small>' + esc(r.id) + ' · ' + esc((r.isoCountryCodes || []).join(', ')) +
                         ' · ' + esc(r.kbaClass) + feature('kba', r.id) + '</small>'
                 }
             ];
@@ -68,7 +70,7 @@
                         .then(r => r.ok ? r.json() : Promise.reject(r.status + ' ' + r.statusText))
                         .then(page => {
                             if (gen !== generation) return; // a newer search has started
-                            link.textContent = page.count + ' found';
+                            link.textContent = Number(page.count) + ' found';
                             link.href = url;
                             list.innerHTML = page.results.map(r => '<li>' + s.render(r) + '</li>').join('') || '<li><small>No matches</small></li>';
                         })

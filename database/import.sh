@@ -881,6 +881,8 @@ function create_cache() {
         timeTaken  int           NULL,
         created    timestamp     DEFAULT NOW()
     );
+    -- One row per tile; also serves the lookup in TileMapper.fromCache.
+    CREATE UNIQUE INDEX IF NOT EXISTS tile_cache_key ON tile_cache (layer, z, x, y, COALESCE(id, ''));
     GRANT INSERT ON tile_cache TO eez;
 EOF
 }

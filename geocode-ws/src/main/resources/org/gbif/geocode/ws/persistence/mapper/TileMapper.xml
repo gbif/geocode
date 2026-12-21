@@ -163,7 +163,7 @@
       WHERE geom &amp;&amp; ST_Expand(ST_MakeBox2D(ST_Point(#{b1}, #{b2}), ST_Point(#{b3}, #{b4})), #{buffer})
         AND gid_3 IS NOT NULL
       <if test="id != null">
-        AND gid_5 = #{id}
+        AND gid_3 = #{id}
       </if>
     ), intersectings AS (
       SELECT * FROM overlappings
@@ -551,15 +551,16 @@
   </select>
 
   <insert id="toCache">
-    INSERT INTO tile_cache (layer, z, x, y, id, tile, timeTaken) VALUES (#{layer}, #{z}, #{x}, #{y}, #{id}, #{tile.t}, #{timeTaken});
+    INSERT INTO tile_cache (layer, z, x, y, id, tile, timeTaken) VALUES (#{layer}, #{z}, #{x}, #{y}, #{id}, #{tile.t}, #{timeTaken})
+    ON CONFLICT DO NOTHING;
   </insert>
 
+  <!-- COALESCE(id, '') matches the tile_cache_key index. -->
   <select id="fromCache" resultMap="tileMap">
     SELECT tile AS t FROM tile_cache
     WHERE layer = #{layer}
       AND z = #{z} AND x = #{x} AND y = #{y}
-      <if test="id == null">AND id IS NULL</if>
-      <if test="id != null">AND id = #{id}</if>
+      AND COALESCE(id, '') = COALESCE(#{id,jdbcType=VARCHAR}, '')
     LIMIT 1;
   </select>
 

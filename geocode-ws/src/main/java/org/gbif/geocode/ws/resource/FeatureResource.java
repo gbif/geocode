@@ -47,6 +47,11 @@ public class FeatureResource {
       @PathVariable("layer") String layer,
       @RequestParam(value = "id", required = true) String id) {
 
+    id = RequestValidation.validateId(id);
+    if (id == null) {
+      throw RequestValidation.badRequest("Missing id.");
+    }
+
     Stopwatch sw = Stopwatch.createStarted();
 
     String[] features = null;
@@ -119,7 +124,7 @@ public class FeatureResource {
         break;
 
       default:
-        throw new UnsupportedOperationException("Unsupported layer " + layer);
+        throw RequestValidation.notFound("Unknown layer.");
     }
     sw.stop();
 

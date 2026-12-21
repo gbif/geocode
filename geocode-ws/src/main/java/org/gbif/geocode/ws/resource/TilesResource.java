@@ -5,6 +5,7 @@ import org.gbif.geocode.ws.persistence.mapper.TileMapper;
 import org.gbif.geocode.ws.resource.exception.OffWorldException;
 import org.gbif.maps.common.projection.Double2D;
 
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import org.slf4j.Logger;
@@ -38,6 +39,13 @@ import io.swagger.v3.oas.annotations.Hidden;
 public class TilesResource {
   public static final Logger LOG = LoggerFactory.getLogger(TilesResource.class);
 
+  // Layers served as tiles; must match the switch in get().
+  static final Set<String> LAYERS = Set.of(
+    "political", "continent",
+    "gadm5", "gadm4", "gadm3", "gadm2", "gadm1", "gadm0",
+    "mr_eez", "mr_iho", "mr_lme",
+    "iucn", "wgsrpd", "kba", "centroids");
+
   // The tile width in screen pixels.  The real vector tile is 4096px wide, but we
   // don't need that detail.  They are displayed on screen covering 512 pixels — though for a high-density
   // screen, it may be 1024 or more pixels in reality.
@@ -68,14 +76,19 @@ public class TilesResource {
       @PathVariable("x") long x,
       @PathVariable("y") long y,
       @RequestParam(value = "id", required = false) String id) {
-    if (z < 0 || x > Math.pow(2, (z + 1)) || y > Math.pow(2, z)) {
+    if (!LAYERS.contains(layer)) {
+      throw RequestValidation.notFound("Unknown layer.");
+    }
+    if (z < 0 || z >= scale.length) {
+      LOG.warn("Zoom out of range {}/{}/{}", z, x, y);
+      throw new OffWorldException();
+    }
+    // The projection is 2^(z+1) tiles wide and 2^z tiles high.
+    if (x < 0 || x >= (2L << z) || y < 0 || y >= (1L << z)) {
       LOG.warn("Off world {}/{}/{}", z, x, y);
       throw new OffWorldException();
     }
-    if (z > scale.length) {
-      LOG.warn("Zoom too high {}/{}/{}", z, x, y);
-      throw new OffWorldException();
-    }
+    id = RequestValidation.validateId(id);
 
     Tile tile = tileMapper.fromCache(layer, z, x, y, id);
     if (tile != null) {
@@ -151,7 +164,7 @@ public class TilesResource {
         break;
 
       default:
-        throw new UnsupportedOperationException("Unknown layer " + layer);
+        throw RequestValidation.notFound("Unknown layer.");
     }
     sw.stop();
 
@@ -166,7 +179,11 @@ public class TilesResource {
           sw.elapsed(TimeUnit.MILLISECONDS),
           tile.getT().length);
 
-      tileMapper.toCache(layer, z, x, y, id, tile, sw.elapsed(TimeUnit.MILLISECONDS));
+      // An empty tile for an id is either an unknown id or a tile outside that feature.  Caching those would let
+      // anyone add rows to tile_cache by varying the id, so only cache them for the plain (no id) tiles.
+      if (id == null || tile.getT().length > 0) {
+        tileMapper.toCache(layer, z, x, y, id, tile, sw.elapsed(TimeUnit.MILLISECONDS));
+      }
 
       return tile.getT();
     }

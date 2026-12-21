@@ -113,8 +113,11 @@ public class GeocodeResource implements GeocodeService {
       @Nullable @RequestParam(value = "uncertaintyMeters", required = false)
           Double uncertaintyMeters,
       @Nullable @RequestParam(value = "layer", required = false) List<String> layers) {
+    // NaN fails every comparison below, so it must be rejected explicitly.
     if (latitude == null
         || longitude == null
+        || latitude.isNaN()
+        || longitude.isNaN()
         || latitude < -90
         || latitude > 90
         || longitude < -180
@@ -123,6 +126,10 @@ public class GeocodeResource implements GeocodeService {
     }
     if (uncertaintyDegrees != null && uncertaintyMeters != null) {
       throw new VeryUncertainException("Cannot specify uncertainty in both degrees and metres.");
+    }
+    if ((uncertaintyDegrees != null && !Double.isFinite(uncertaintyDegrees))
+        || (uncertaintyMeters != null && !Double.isFinite(uncertaintyMeters))) {
+      throw new VeryUncertainException("Uncertainty must be a finite number.");
     }
 
     // Limit the response to 1000 entries.  See the branch paging-responses for an initial implementation of paging,
